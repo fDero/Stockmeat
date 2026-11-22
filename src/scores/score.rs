@@ -5,6 +5,7 @@
 +---------------------------------------------------------------------*/
 
 use derive_more::Neg;
+use super::{MATE_SCORE, MAX_CENTIPAWNS};
 use getset::CopyGetters;
 
 #[repr(transparent)]
@@ -15,8 +16,8 @@ pub struct Score {
 }
 
 impl Score {
-    pub const MATE: i32 = 30_000;
-    pub const MAX_CENTIPAWNS: i32 = 10_000;
+    pub const MATE: i32 = MATE_SCORE;
+    pub const MAX_CENTIPAWNS: i32 = MAX_CENTIPAWNS;
     const MAX_MATE_DISTANCE: i32 = Self::MATE - Self::MAX_CENTIPAWNS - 1;
 
     pub fn from_mate_in_plies(plies: i32) -> Self {
@@ -50,6 +51,22 @@ impl Score {
         match self.raw {
             raw if raw >  Self::MAX_CENTIPAWNS => Self { raw: raw - 1 },
             raw if raw < -Self::MAX_CENTIPAWNS => Self { raw: raw + 1 },
+            _ => self,
+        }
+    }
+
+    pub fn bubble_down_upper(self) -> Self {
+        match self.raw {
+            raw if raw >=  Self::MAX_CENTIPAWNS => Self { raw: raw + 1 },
+            raw if raw <  -Self::MAX_CENTIPAWNS => Self { raw: raw - 1 },
+            _ => self,
+        }
+    }
+
+    pub fn bubble_down_lower(self) -> Self {
+        match self.raw {
+            raw if raw >   Self::MAX_CENTIPAWNS => Self { raw: raw + 1 },
+            raw if raw <= -Self::MAX_CENTIPAWNS => Self { raw: raw - 1 },
             _ => self,
         }
     }
@@ -143,5 +160,19 @@ mod tests {
         assert_eq!(Score::from_mate_in_plies(3).bubble_up(), Score::from_mate_in_plies(4));
         assert_eq!(Score::from_mate_in_plies(-3).bubble_up(), Score::from_mate_in_plies(-4));
         assert_eq!(Score::from_mate_in_plies(0).bubble_up(), Score::from_mate_in_plies(-1));
+    }
+
+    #[test]
+    fn bubble_down_bounds_invert_bubble_up() {
+        let edges = [-Score::MATE, -Score::MAX_CENTIPAWNS, 0, Score::MAX_CENTIPAWNS, Score::MATE];
+        let raws = edges.into_iter().flat_map(|edge| edge - 3..=edge + 3);
+        let scores: Vec<Score> = raws.map(|raw| Score { raw }).collect();
+        for &bound in &scores {
+            for &child in &scores {
+                let lifted = child.bubble_up();
+                assert_eq!(lifted <= bound, child <= bound.bubble_down_upper(), "{child:?} vs {bound:?}");
+                assert_eq!(lifted >= bound, child >= bound.bubble_down_lower(), "{child:?} vs {bound:?}");
+            }
+        }
     }
 }

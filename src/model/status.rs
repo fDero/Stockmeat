@@ -4,12 +4,11 @@
 |               LICENSE: MIT (https://mit-license.org)                 |
 +---------------------------------------------------------------------*/
 
-use crate::model::{Bitboard, Color, Game, MoveList};
-use super::History;
+use crate::model::{Bitboard, Color, Game, History, MoveList, MAX_MOVES};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GameStatus {
-    Ongoing(MoveList<256>),
+    Ongoing(MoveList<MAX_MOVES>),
     ThreefoldRepetition,
     Checkmate(Color),
     Stalemate,

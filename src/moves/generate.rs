@@ -10,7 +10,7 @@ use crate::patterns::*;
 use Piece::*;
 
 impl Game {
-    pub fn get_legal_moves(self) -> MoveList<256> {
+    pub fn get_legal_moves(self) -> MoveList<MAX_MOVES> {
         let current = Some(self.current_turn);
         (0..64).map(|index| Square::from_index(index))
         .filter(|s: &Square| self.board.get_color(*s) == current)

@@ -14,3 +14,13 @@ mod queens;
 mod kings;
 
 pub use score::Score;
+
+const MATE_SCORE: i32 = match i32::from_str_radix(env!("MATE_SCORE"), 10) {
+    Ok(value) => value,
+    Err(_)    => panic!("`MATE_SCORE` in .cargo/config.toml is not a valid i32"),
+};
+
+const MAX_CENTIPAWNS: i32 = match i32::from_str_radix(env!("MAX_CENTIPAWNS"), 10) {
+    Ok(value) => value,
+    Err(_)    => panic!("`MAX_CENTIPAWNS` in .cargo/config.toml is not a valid i32"),
+};

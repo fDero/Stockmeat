@@ -53,6 +53,12 @@ impl History {
     }
 }
 
+impl From<Game> for History {
+    fn from(starting_pos: Game) -> Self {
+        History { starting_pos, ..Default::default() }
+    }
+}
+
 impl From<&Game> for PositionKey {
     fn from(game: &Game) -> Self {
         PositionKey {

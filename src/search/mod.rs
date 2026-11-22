@@ -8,17 +8,38 @@ mod approx;
 mod result;
 mod ttable;
 mod hashing;
-mod status;
-mod history;
 mod variation;
-mod negamax;
+mod locals;
+mod globals;
+mod settings;
 
 pub use hashing::PositionHash;
 pub use approx::ApproxScore;
 pub use result::SearchResult;
-pub use status::GameStatus;
-pub use history::History;
 pub use variation::PrincipalVariation;
 pub use ttable::TranspositionTable;
-pub use negamax::SearchSettings;
-pub use negamax::Negamax;
+pub use locals::SearchLocals;
+pub use globals::SearchGlobals;
+pub use settings::SearchSettings;
+
+use std::time::Duration;
+
+const MAX_PLY: usize = match usize::from_str_radix(env!("MAX_PLY"), 10) {
+    Ok(value) => value,
+    Err(_)    => panic!("`MAX_PLY` in .cargo/config.toml is not a valid usize"),
+};
+
+const TIME_CHECK_INTERVAL: u64 = match u64::from_str_radix(env!("TIME_CHECK_INTERVAL"), 10) {
+    Ok(value) => value,
+    Err(_)    => panic!("`TIME_CHECK_INTERVAL` in .cargo/config.toml is not a valid u64"),
+};
+
+const DEFAULT_MOVES_TO_GO: u64 = match u64::from_str_radix(env!("DEFAULT_MOVES_TO_GO"), 10) {
+    Ok(value) => value,
+    Err(_)    => panic!("`DEFAULT_MOVES_TO_GO` in .cargo/config.toml is not a valid u64"),
+};
+
+const TIME_MARGIN: Duration = Duration::from_millis(match u64::from_str_radix(env!("TIME_MARGIN_MS"), 10) {
+    Ok(value) => value,
+    Err(_)    => panic!("`TIME_MARGIN_MS` in .cargo/config.toml is not a valid u64"),
+});

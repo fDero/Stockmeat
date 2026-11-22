@@ -40,6 +40,14 @@ impl ApproxScore {
         }
     }
 
+    pub fn lower_bound(self) -> Option<ApproxScore> {
+        match self {
+            ApproxScore::Exact(score)       => Some(ApproxScore::GreaterThan(score)),
+            ApproxScore::GreaterThan(score) => Some(ApproxScore::GreaterThan(score)),
+            ApproxScore::LessThan(_)        => None,
+        }
+    }
+
     pub fn bubble_up(self) -> ApproxScore {
         match self {
             ApproxScore::Exact(score)       => ApproxScore::Exact(score.bubble_up()),
@@ -108,6 +116,13 @@ mod tests {
         assert_eq!(LessThan(mate).bubble_up(), LessThan(mate.bubble_up()));
         assert_eq!(GreaterThan(mate).bubble_up(), GreaterThan(mate.bubble_up()));
         assert_eq!(GreaterThan(cp(35)).bubble_up(), GreaterThan(cp(35)));
+    }
+
+    #[test]
+    fn only_lower_bounds_survive_an_interruption() {
+        assert_eq!(Exact(cp(35)).lower_bound(), Some(GreaterThan(cp(35))));
+        assert_eq!(GreaterThan(cp(35)).lower_bound(), Some(GreaterThan(cp(35))));
+        assert_eq!(LessThan(cp(35)).lower_bound(), None);
     }
 
     #[test]

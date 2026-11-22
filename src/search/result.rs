@@ -7,12 +7,11 @@
 use std::time::{Duration, Instant};
 use derive_more::Constructor;
 use getset::CopyGetters;
-use crate::model::{Color, Game};
-use super::{GameStatus, History};
+use crate::model::{Color, Game, GameStatus, History};
 use crate::scores::Score;
 use super::ApproxScore;
 
-#[derive(Clone, Debug, PartialEq, Eq, CopyGetters, Constructor)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, CopyGetters, Constructor)]
 #[getset(get_copy = "pub")]
 pub struct SearchResult {
     search_duration: Duration,
@@ -36,6 +35,15 @@ impl SearchResult {
         };
         let exact = ApproxScore::Exact(score);
         SearchResult::new(chrono.elapsed(), exact, 0, 0, 1)
+    }
+
+    pub fn from_table(updated_score: ApproxScore, depth: u64, search_duration: Duration) -> SearchResult {
+        let depth = depth as u32;
+        SearchResult::new(search_duration, updated_score, depth, depth, 1)
+    }
+
+    pub fn conclude(self, updated_score: ApproxScore, search_duration: Duration) -> SearchResult {
+        SearchResult { updated_score, search_duration, nodes_counter: self.nodes_counter + 1, ..self }
     }
 
     pub fn lift(self) -> SearchResult {
@@ -111,7 +119,7 @@ mod tests {
     fn merge_is_symmetric_on_the_winner() {
         let a = result(Exact(cp(10)), 5, (3, 5), 100);
         let b = result(Exact(cp(30)), 7, (4, 9), 200);
-        assert_eq!(a.clone().merge(b.clone()), b.merge(a));
+        assert_eq!(a.merge(b), b.merge(a));
     }
 
     #[test]
@@ -128,6 +136,19 @@ mod tests {
         let mate = Exact(Score::from_mate_in_plies(3));
         let merged = scored(Exact(cp(Score::MAX_CENTIPAWNS))).merge(scored(mate));
         assert_eq!(merged.updated_score(), mate);
+    }
+
+    #[test]
+    fn table_results_count_as_a_single_node_searched_to_the_stored_depth() {
+        let table = SearchResult::from_table(LessThan(cp(5)), 4, Duration::ZERO);
+        assert_eq!(table, result(LessThan(cp(5)), 0, (4, 4), 1));
+    }
+
+    #[test]
+    fn conclude_keeps_the_depths_and_counts_the_parent() {
+        let children = result(Exact(cp(10)), 5, (3, 5), 100);
+        let parent = children.conclude(GreaterThan(cp(10)), Duration::from_millis(9));
+        assert_eq!(parent, result(GreaterThan(cp(10)), 9, (3, 5), 101));
     }
 
     #[test]

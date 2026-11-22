@@ -1,2 +1,12 @@
 [build]
-rustflags = [ "-C", "target-feature=+bmi2,+sse4.2" ]
+rustflags  = [ "-C", "target-feature=+bmi2,+sse4.2" ]
+
+[env]
+RUST_MIN_STACK      = "67108864"  # 64 MB for non-main threads to store the TTable and PV
+MAX_PLY             = "300"       # plies from the root (one principal variation line each)
+MAX_MOVES           = "256"       # capacity of a list of legal moves
+MATE_SCORE          = "30000"     # score of being mated right now (negated)
+MAX_CENTIPAWNS      = "10000"     # heuristic scores are clamped within this
+TIME_CHECK_INTERVAL = "2048"      # nodes between two looks at the clock
+TIME_MARGIN_MS      = "50"        # never spend the last milliseconds on the clock
+DEFAULT_MOVES_TO_GO = "30"        # moves the clock is shared among when the GUI doesn't tell
