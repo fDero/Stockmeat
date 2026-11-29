@@ -5,7 +5,7 @@
 +---------------------------------------------------------------------*/
 
 use derive_more::Neg;
-use super::{MATE_SCORE, MAX_CENTIPAWNS};
+use super::{MATE_SCORE, MAX_CENTIPAWNS, MAX_MATE_DISTANCE};
 use getset::CopyGetters;
 
 #[repr(transparent)]
@@ -18,7 +18,7 @@ pub struct Score {
 impl Score {
     pub const MATE: i32 = MATE_SCORE;
     pub const MAX_CENTIPAWNS: i32 = MAX_CENTIPAWNS;
-    const MAX_MATE_DISTANCE: i32 = Self::MATE - Self::MAX_CENTIPAWNS - 1;
+    const MAX_MATE_DISTANCE: i32 = MAX_MATE_DISTANCE;
 
     pub fn from_mate_in_plies(plies: i32) -> Self {
         let plies = plies.clamp(-Self::MAX_MATE_DISTANCE, Self::MAX_MATE_DISTANCE);
@@ -52,21 +52,13 @@ impl Score {
             raw if raw >  Self::MAX_CENTIPAWNS => Self { raw: raw - 1 },
             raw if raw < -Self::MAX_CENTIPAWNS => Self { raw: raw + 1 },
             _ => self,
-        }
+        };
     }
 
-    pub fn bubble_down_upper(self) -> Self {
+    pub fn bubble_down(self) -> Self {
         match self.raw {
-            raw if raw >=  Self::MAX_CENTIPAWNS => Self { raw: raw + 1 },
-            raw if raw <  -Self::MAX_CENTIPAWNS => Self { raw: raw - 1 },
-            _ => self,
-        }
-    }
-
-    pub fn bubble_down_lower(self) -> Self {
-        match self.raw {
-            raw if raw >   Self::MAX_CENTIPAWNS => Self { raw: raw + 1 },
-            raw if raw <= -Self::MAX_CENTIPAWNS => Self { raw: raw - 1 },
+            raw if raw >  Self::MAX_CENTIPAWNS => Self { raw: raw + 1 },
+            raw if raw < -Self::MAX_CENTIPAWNS => Self { raw: raw - 1 },
             _ => self,
         }
     }
@@ -163,16 +155,39 @@ mod tests {
     }
 
     #[test]
-    fn bubble_down_bounds_invert_bubble_up() {
+    fn bubble_down_inverts_bubble_up_in_both_directions() {
+        // Bounds may be any score except the forbidden `±(MAX_CENTIPAWNS + 1)`.
+        // Children additionally exclude `±(MAX_CENTIPAWNS + 2)`, because
+        // bubbling those up would produce a forbidden score.
+        let gap_edge = Score::MAX_CENTIPAWNS + 1;
         let edges = [-Score::MATE, -Score::MAX_CENTIPAWNS, 0, Score::MAX_CENTIPAWNS, Score::MATE];
-        let raws = edges.into_iter().flat_map(|edge| edge - 3..=edge + 3);
-        let scores: Vec<Score> = raws.map(|raw| Score { raw }).collect();
-        for &bound in &scores {
-            for &child in &scores {
+        let raws = || edges.into_iter().flat_map(|edge| edge - 3..=edge + 3);
+        let bounds: Vec<Score> = raws().filter(|raw| raw.abs() != gap_edge).map(|raw| Score { raw }).collect();
+        let children: Vec<Score> = bounds.iter().copied().filter(|score| score.raw.abs() != gap_edge + 1).collect();
+        for &bound in &bounds {
+            for &child in &children {
                 let lifted = child.bubble_up();
-                assert_eq!(lifted <= bound, child <= bound.bubble_down_upper(), "{child:?} vs {bound:?}");
-                assert_eq!(lifted >= bound, child >= bound.bubble_down_lower(), "{child:?} vs {bound:?}");
+                assert_eq!(lifted <= bound, child <= bound.bubble_down(), "{child:?} vs {bound:?}");
+                assert_eq!(lifted >= bound, child >= bound.bubble_down(), "{child:?} vs {bound:?}");
             }
         }
+    }
+
+    #[test]
+    fn the_farthest_mates_stay_clear_of_the_centipawn_range() {
+        let gap_edge = Score::MAX_CENTIPAWNS + 1;
+        for far in [Score::from_mate_in_plies(i32::MAX), Score::from_mate_in_plies(i32::MIN)] {
+            assert_eq!(far.mate_in_plies().unwrap().abs(), Score::MAX_MATE_DISTANCE);
+            let lifted = (0..Score::MAX_MATE_DISTANCE).fold(far, |score, _| score.bubble_up());
+            assert!(lifted.mate_in_plies().is_some(), "{lifted:?}");
+            assert!(lifted.raw.abs() > gap_edge, "{lifted:?}");
+        }
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "next to the centipawn range")]
+    fn bubbling_into_the_gap_edge_is_caught() {
+        Score { raw: Score::MAX_CENTIPAWNS + 2 }.bubble_up();
     }
 }

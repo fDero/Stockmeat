@@ -24,3 +24,8 @@ const MAX_CENTIPAWNS: i32 = match i32::from_str_radix(env!("MAX_CENTIPAWNS"), 10
     Ok(value) => value,
     Err(_)    => panic!("`MAX_CENTIPAWNS` in .cargo/config.toml is not a valid i32"),
 };
+
+const MAX_MATE_DISTANCE: i32 = match i32::from_str_radix(env!("MAX_PLY"), 10) {
+    Ok(value) => value,
+    Err(_)    => panic!("`MAX_PLY` in .cargo/config.toml is not a valid i32"),
+};

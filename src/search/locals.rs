@@ -33,8 +33,8 @@ impl SearchLocals {
     }
 
     pub fn child(self) -> Self {
-        let alpha = -self.beta.bubble_down_lower();
-        let beta  = -self.alpha.bubble_down_upper();
+        let alpha = -self.beta.bubble_down();
+        let beta  = -self.alpha.bubble_down();
         SearchLocals::new(self.ply + 1, self.depth - 1, alpha, beta)
     }
 
