@@ -52,7 +52,7 @@ impl Score {
             raw if raw >  Self::MAX_CENTIPAWNS => Self { raw: raw - 1 },
             raw if raw < -Self::MAX_CENTIPAWNS => Self { raw: raw + 1 },
             _ => self,
-        };
+        }
     }
 
     pub fn bubble_down(self) -> Self {
