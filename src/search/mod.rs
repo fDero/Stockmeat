@@ -12,6 +12,8 @@ mod variation;
 mod locals;
 mod globals;
 mod settings;
+mod flag;
+mod iterations;
 
 pub use hashing::PositionHash;
 pub use approx::ApproxScore;
@@ -21,6 +23,8 @@ pub use ttable::TranspositionTable;
 pub use locals::SearchLocals;
 pub use globals::SearchGlobals;
 pub use settings::SearchSettings;
+pub use flag::Flag;
+pub use iterations::Iteration;
 
 use std::time::Duration;
 

@@ -6,12 +6,13 @@
 
 use std::time::{Duration, Instant};
 use crate::model::{Color, Move, MoveList, MAX_MOVES};
-use super::{ApproxScore, SearchGlobals, SearchLocals, SearchResult};
+use super::{ApproxScore, Flag, SearchGlobals, SearchLocals, SearchResult};
 use super::{DEFAULT_MOVES_TO_GO, TIME_CHECK_INTERVAL, TIME_MARGIN};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SearchSettings {
-    pub ponder:      bool,
+    pub asap:        Flag,
+    pub ponder:      Flag,
     pub infinite:    bool,
     pub searchmoves: Vec<Move>,
     pub movetime:    Option<Duration>,
@@ -25,7 +26,7 @@ pub struct SearchSettings {
 }
 
 impl SearchSettings {
-    pub fn search(&self, globals: &mut SearchGlobals, locals: SearchLocals) -> Option<SearchResult> {
+    pub fn negamax(&self, globals: &mut SearchGlobals, locals: SearchLocals) -> Option<SearchResult> {
         globals.enter(locals);
         let stopped = self.should_stop(globals, locals);
         let is_leaf = locals.is_leaf() || globals.is_game_over(locals);
@@ -74,7 +75,7 @@ impl SearchSettings {
 
     fn search_child(&self, globals: &mut SearchGlobals, window: SearchLocals, mov: Move) -> Option<SearchResult> {
         globals.history.play(mov);
-        let result = self.search(globals, window.child());
+        let result = self.negamax(globals, window.child());
         globals.history.takeback();
         result.map(SearchResult::lift)
     }
@@ -103,12 +104,12 @@ impl SearchSettings {
     pub fn should_stop(&self, globals: &mut SearchGlobals, locals: SearchLocals) -> bool {
         let out_of_nodes = self.nodes.is_some_and(|limit| globals.nodes >= limit);
         let out_of_time  = globals.nodes % TIME_CHECK_INTERVAL == 0 && self.is_out_of_time(globals, locals);
-        globals.stop_when(out_of_nodes || out_of_time)
+        self.asap.raise_when(out_of_nodes || out_of_time)
     }
 
     pub fn is_out_of_time(&self, globals: &mut SearchGlobals, locals: SearchLocals) -> bool {
         let budget = self.time_budget(globals.root_turn(locals));
-        match (globals.clock(), budget) {
+        match (globals.clock(self.ponder.is_raised()), budget) {
             _ if self.infinite            => false,
             (Some(elapsed), Some(budget)) => elapsed >= budget,
             _                             => false,
@@ -135,7 +136,6 @@ impl SearchSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::Ordering;
     use crate::format::STARTING_FEN;
     use crate::model::{GameStatus, History};
     use crate::model::Square::*;
@@ -150,9 +150,9 @@ mod tests {
         Some(Duration::from_millis(millis))
     }
 
-    fn search(settings: &SearchSettings, fen: &str, depth: u64) -> (Option<SearchResult>, SearchGlobals) {
+    fn search(settings: &SearchSettings, fen: &str, depth: u64) -> (Option<SearchResult>, SearchGlobals<'static>) {
         let mut globals = SearchGlobals::from_fen(fen);
-        let result = settings.search(&mut globals, SearchLocals::root(depth));
+        let result = settings.negamax(&mut globals, SearchLocals::root(depth));
         (result, globals)
     }
 
@@ -219,7 +219,7 @@ mod tests {
         let mut globals = SearchGlobals::from_fen(STARTING_FEN);
         globals.nodes = 5;
         assert!(settings.should_stop(&mut globals, SearchLocals::root(3)));
-        assert!(globals.stop.load(Ordering::Relaxed));
+        assert!(settings.asap.is_raised());
     }
 
     #[test]
@@ -263,10 +263,9 @@ mod tests {
 
     #[test]
     fn raised_stop_flag_aborts_the_search() {
-        let settings = SearchSettings::default();
+        let settings = SearchSettings { asap: Flag::from(true), ..Default::default() };
         let mut globals = SearchGlobals::from_fen(STARTING_FEN);
-        globals.stop.store(true, Ordering::Relaxed);
-        assert_eq!(settings.search(&mut globals, SearchLocals::root(3)), None);
+        assert_eq!(settings.negamax(&mut globals, SearchLocals::root(3)), None);
     }
 
     #[test]

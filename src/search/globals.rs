@@ -4,8 +4,6 @@
 |               LICENSE: MIT (https://mit-license.org)                 |
 +---------------------------------------------------------------------*/
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use derive_more::Constructor;
 use crate::model::{Color, GameStatus, History, Move};
@@ -13,20 +11,29 @@ use super::{ApproxScore, PositionHash, PrincipalVariation, SearchLocals, SearchR
 use super::ttable::TableEntry;
 
 #[derive(Constructor)]
-pub struct SearchGlobals {
+pub struct SearchGlobals<'a> {
     pub history:    History,
-    pub principal:  PrincipalVariation,
+    pub principal:  &'a mut PrincipalVariation,
     pub ttable:     TranspositionTable,
-    pub generation: u8,
     pub started:    Instant,
     pub nodes:      u64,
-    pub stop:       Arc<AtomicBool>,
-    pub pondering:  Arc<AtomicBool>,
 }
 
-impl SearchGlobals {
+impl<'a> SearchGlobals<'a> {
+    pub fn init(history: History, ttable: TranspositionTable, principal: &'a mut PrincipalVariation) -> Self {
+        Self::new(
+            history,
+            principal,
+            ttable,
+            Instant::now(),
+            0,
+        )
+    }
+
     pub fn enter(&mut self, locals: SearchLocals) {
-        self.principal.clear(locals.ply as usize);
+        if !locals.is_root() {
+            self.principal.clear(locals.ply as usize);
+        }
         self.nodes += 1;
     }
 
@@ -62,16 +69,11 @@ impl SearchGlobals {
     pub fn store(&mut self, locals: SearchLocals, approx: ApproxScore) {
         let hash = PositionHash::for_game(&self.history.latest());
         let depth = locals.depth.min(u8::MAX as u64) as u8;
-        let entry = TableEntry::new(hash, self.best_move(locals), approx, depth, self.generation);
+        let entry = TableEntry::new(hash, self.best_move(locals), approx, depth, self.ttable.generation());
         self.ttable.store(entry);
     }
 
-    pub fn stop_when(&self, condition: bool) -> bool {
-        self.stop.fetch_or(condition, Ordering::Relaxed) || condition
-    }
-
-    pub fn clock(&mut self) -> Option<Duration> {
-        let pondering = self.pondering.load(Ordering::Relaxed);
+    pub fn clock(&mut self, pondering: bool) -> Option<Duration> {
         self.started = match pondering {
             true  => Instant::now(),
             false => self.started,
@@ -87,12 +89,13 @@ impl SearchGlobals {
 +---------------------------------------------------------------------*/
 
 #[cfg(test)]
-impl SearchGlobals {
+impl SearchGlobals<'static> {
     pub fn from_fen(fen: &str) -> Self {
         use crate::format::FenDecode;
         let history = History::from(crate::model::Game::fen_decode(fen).unwrap());
         let ttable = TranspositionTable::with_megabytes(1);
-        SearchGlobals::new(history, PrincipalVariation::new(), ttable, 0, Instant::now(), 0, Arc::default(), Arc::default())
+        let principal = Box::leak(Box::new(PrincipalVariation::new()));
+        SearchGlobals::init(history, ttable, principal)
     }
 }
 
@@ -112,10 +115,19 @@ mod tests {
     #[test]
     fn entering_clears_the_line_and_counts_the_node() {
         let mut globals = SearchGlobals::from_fen(STARTING_FEN);
-        globals.set_best_move(at_ply(0), Move::from_squares(E2, E4));
-        globals.enter(at_ply(0));
-        assert_eq!(globals.best_move(at_ply(0)), None);
+        globals.set_best_move(at_ply(1), Move::from_squares(E7, E5));
+        globals.enter(at_ply(1));
+        assert_eq!(globals.best_move(at_ply(1)), None);
         assert_eq!(globals.nodes, 1);
+    }
+
+    #[test]
+    fn entering_the_root_keeps_the_previous_line() {
+        let mut globals = SearchGlobals::from_fen(STARTING_FEN);
+        let e4 = Move::from_squares(E2, E4);
+        globals.set_best_move(at_ply(0), e4);
+        globals.enter(at_ply(0));
+        assert_eq!(globals.best_move(at_ply(0)), Some(e4));
     }
 
     #[test]
@@ -149,20 +161,10 @@ mod tests {
     }
 
     #[test]
-    fn stop_flag_is_sticky() {
-        let globals = SearchGlobals::from_fen(STARTING_FEN);
-        assert!(!globals.stop_when(false));
-        assert!(globals.stop_when(true));
-        assert!(globals.stop_when(false));
-    }
-
-    #[test]
     fn clock_waits_for_ponderhit() {
         let mut globals = SearchGlobals::from_fen(STARTING_FEN);
         globals.started = Instant::now() - Duration::from_secs(60);
-        globals.pondering.store(true, Ordering::Relaxed);
-        assert_eq!(globals.clock(), None);
-        globals.pondering.store(false, Ordering::Relaxed);
-        assert!(globals.clock().unwrap() < Duration::from_secs(60));
+        assert_eq!(globals.clock(true), None);
+        assert!(globals.clock(false).unwrap() < Duration::from_secs(60));
     }
 }

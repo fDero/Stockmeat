@@ -10,8 +10,11 @@ use crate::search::PositionHash;
 use crate::model::Move;
 use super::ApproxScore;
 
+const DEFAULT_MEGABYTES: usize = 64;
+
 pub struct TranspositionTable {
-     entries: Box<[Option<TableEntry>]>,
+    entries:    Box<[Option<TableEntry>]>,
+    generation: u8,
 }
 
 #[derive(Copy, Clone, Debug, CopyGetters, Constructor)]
@@ -27,7 +30,15 @@ pub struct TableEntry {
 impl TranspositionTable {
     pub fn with_megabytes(megabytes: usize) -> Self {
         let len = ((megabytes << 20) / size_of::<Option<TableEntry>>()).max(1);
-        Self { entries: vec![None; len].into_boxed_slice() }
+        Self { entries: vec![None; len].into_boxed_slice(), generation: 0 }
+    }
+
+    pub fn generation(&self) -> u8 {
+        self.generation
+    }
+
+    pub fn new_search(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
     }
 
     pub fn len(&self) -> usize {
@@ -57,6 +68,12 @@ impl TranspositionTable {
 
     fn index(&self, hash: PositionHash) -> usize {
         ((hash.raw() as u128 * self.entries.len() as u128) >> 64) as usize
+    }
+}
+
+impl Default for TranspositionTable {
+    fn default() -> Self {
+        Self::with_megabytes(DEFAULT_MEGABYTES)
     }
 }
 

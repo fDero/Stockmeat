@@ -74,7 +74,7 @@ impl UciDecode for SearchSettings {
             let millis = Duration::from_millis(number.max(0) as u64);
             let count = || u64::try_from(number).context(error_msg);
             match struct_field_name.as_str() {
-                "ponder"    => settings.ponder    = true,
+                "ponder"    => settings.ponder.raise(),
                 "infinite"  => settings.infinite  = true,
                 "wtime"     => settings.wtime     = Some(millis),
                 "btime"     => settings.btime     = Some(millis),
@@ -122,7 +122,7 @@ mod tests {
         assert_eq!(settings.winc, Some(Duration::from_millis(1000)));
         assert_eq!(settings.binc, Some(Duration::from_millis(500)));
         assert_eq!(settings.movestogo, Some(40));
-        assert!(!settings.infinite && !settings.ponder);
+        assert!(!settings.infinite && !settings.ponder.is_raised());
     }
 
     #[test]
@@ -131,7 +131,7 @@ mod tests {
         assert_eq!(settings.depth, Some(7));
         assert_eq!(settings.nodes, Some(100000));
         assert_eq!(settings.movetime, Some(Duration::from_millis(250)));
-        assert!(settings.ponder && settings.infinite);
+        assert!(settings.ponder.is_raised() && settings.infinite);
     }
 
     #[test]

@@ -10,6 +10,7 @@ license = "MIT"
 [dependencies]
 anyhow = "1.0.104"
 arrayvec = "0.7.8"
+clap = { version = "4.6.10", features = ["derive"] }
 derive_more = { version = "2.1.1", features = ["not", "constructor"] }
 getset = "0.1.7"
 konst = "0.4.3"

@@ -11,11 +11,12 @@ use crate::search::ApproxScore::{Exact, GreaterThan, LessThan};
 use crate::model::*;
 
 #[derive(Clone, Debug)]
-pub enum UciOutgoing {
-    Identify, UciOk, ReadyOk,
+pub enum UciOutgoing<'a> {
+    UciOk,
+    ReadyOk,
     BestMove(MoveList<2>),
     Info(SearchResult),
-    Pv(PrincipalVariation)
+    Pv(&'a PrincipalVariation)
 }
 
 impl Display for Score {
@@ -61,13 +62,12 @@ impl Display for SearchResult {
     }
 }
 
-impl Display for UciOutgoing {
+impl Display for UciOutgoing<'_> {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> Result {
-        let identity = "id name Stockmeat\nid author fDero";
+        let uciok = "id name Stockmeat\nid author fDero\nuciok";
         match self {
-            UciOutgoing::UciOk => write!(formatter, "uciok"),
+            UciOutgoing::UciOk => write!(formatter, "{}", uciok),
             UciOutgoing::ReadyOk => write!(formatter, "readyok"),
-            UciOutgoing::Identify => write!(formatter, "{}", identity),
             UciOutgoing::Info(result) => write!(formatter, "{result}"),
             UciOutgoing::Pv(pv) => write!(formatter, "info pv {pv}"),
             UciOutgoing::BestMove(list) => match list.len() {
@@ -105,8 +105,7 @@ mod tests {
 
     #[test]
     fn handshake_messages() {
-        assert_eq!(UciOutgoing::Identify.to_string(), "id name Stockmeat\nid author fDero");
-        assert_eq!(UciOutgoing::UciOk.to_string(), "uciok");
+        assert_eq!(UciOutgoing::UciOk.to_string(), "id name Stockmeat\nid author fDero\nuciok");
         assert_eq!(UciOutgoing::ReadyOk.to_string(), "readyok");
     }
 
