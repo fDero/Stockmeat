@@ -6,6 +6,7 @@
 
 use std::ops::Neg;
 use crate::scores::Score;
+use super::SearchLocals;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ApproxScore {
@@ -15,6 +16,14 @@ pub enum ApproxScore {
 }
 
 impl ApproxScore {
+    pub fn from_window(score: Score, locals: SearchLocals) -> ApproxScore {
+        match () {
+            _ if score <= locals.alpha => ApproxScore::LessThan(score),
+            _ if score >= locals.beta  => ApproxScore::GreaterThan(score),
+            _                          => ApproxScore::Exact(score),
+        }
+    }
+
     pub fn score(self) -> Score {
         match self {
             ApproxScore::Exact(score) => score,
@@ -82,6 +91,23 @@ mod tests {
 
     fn cp(centipawns: i32) -> Score {
         Score::from_centipawns(centipawns)
+    }
+
+    #[test]
+    fn window_decides_the_bound() {
+        let locals = SearchLocals::new(0, 3, cp(-10), cp(20));
+        assert_eq!(ApproxScore::from_window(cp(-10), locals), LessThan(cp(-10)));
+        assert_eq!(ApproxScore::from_window(cp(0), locals), Exact(cp(0)));
+        assert_eq!(ApproxScore::from_window(cp(20), locals), GreaterThan(cp(20)));
+    }
+
+    #[test]
+    fn root_window_contains_every_score() {
+        let root = SearchLocals::root(3);
+        for plies in [1, -1] {
+            let mate = Score::from_mate_in_plies(plies);
+            assert_eq!(ApproxScore::from_window(mate, root), Exact(mate));
+        }
     }
 
     #[test]

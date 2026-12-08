@@ -6,7 +6,7 @@
 
 use std::time::{Duration, Instant};
 use crate::model::{Color, Move, MoveList, MAX_MOVES};
-use super::{SearchGlobals, SearchLocals, SearchResult};
+use super::{ApproxScore, SearchGlobals, SearchLocals, SearchResult};
 use super::{DEFAULT_MOVES_TO_GO, TIME_CHECK_INTERVAL, TIME_MARGIN};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -65,7 +65,7 @@ impl SearchSettings {
         let Some(best) = best else {
             return Some(globals.evaluate());
         };
-        let approx = locals.classify(best.updated_score().score());
+        let approx = ApproxScore::from_window(best.updated_score().score(), locals);
         if !self.is_restricted(locals) {
             globals.store(locals, approx);
         }

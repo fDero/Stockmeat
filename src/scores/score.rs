@@ -48,6 +48,7 @@ impl Score {
     }
 
     pub fn bubble_up(self) -> Self {
+        debug_assert!(self.raw.abs() != Self::MAX_CENTIPAWNS + 2, "bubbling {self:?} up lands next to the centipawn range");
         match self.raw {
             raw if raw >  Self::MAX_CENTIPAWNS => Self { raw: raw - 1 },
             raw if raw < -Self::MAX_CENTIPAWNS => Self { raw: raw + 1 },

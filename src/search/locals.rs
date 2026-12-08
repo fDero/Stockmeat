@@ -48,14 +48,6 @@ impl SearchLocals {
         self.alpha >= self.beta
     }
 
-    pub fn classify(self, score: Score) -> ApproxScore {
-        match () {
-            _ if score <= self.alpha => ApproxScore::LessThan(score),
-            _ if score >= self.beta  => ApproxScore::GreaterThan(score),
-            _                        => ApproxScore::Exact(score),
-        }
-    }
-
     pub fn accepts(self, entry: TableEntry) -> bool {
         let deep_enough = entry.search_depth() as u64 >= self.depth;
         let conclusive = match entry.approx_score() {
@@ -92,11 +84,9 @@ mod tests {
     }
 
     #[test]
-    fn root_window_contains_every_score() {
-        let root = SearchLocals::root(3);
-        assert!(root.is_root());
-        assert_eq!(root.classify(Score::from_mate_in_plies(1)), Exact(Score::from_mate_in_plies(1)));
-        assert_eq!(root.classify(Score::from_mate_in_plies(-1)), Exact(Score::from_mate_in_plies(-1)));
+    fn root_is_at_ply_zero() {
+        assert!(SearchLocals::root(3).is_root());
+        assert!(!SearchLocals::root(3).child().is_root());
     }
 
     #[test]
@@ -131,14 +121,6 @@ mod tests {
         assert!(!locals.fails_high());
         assert!(locals.raise(cp(20)));
         assert!(locals.fails_high());
-    }
-
-    #[test]
-    fn classify_against_the_window() {
-        let locals = window(0, 3, -10, 20);
-        assert_eq!(locals.classify(cp(-10)), LessThan(cp(-10)));
-        assert_eq!(locals.classify(cp(0)), Exact(cp(0)));
-        assert_eq!(locals.classify(cp(20)), GreaterThan(cp(20)));
     }
 
     #[test]
