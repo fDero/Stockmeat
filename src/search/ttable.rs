@@ -12,12 +12,13 @@ use super::ApproxScore;
 
 const DEFAULT_MEGABYTES: usize = 64;
 
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub struct TranspositionTable {
     entries:    Box<[Option<TableEntry>]>,
     generation: u8,
 }
 
-#[derive(Copy, Clone, Debug, CopyGetters, Constructor)]
+#[derive(Copy, Clone, Debug, CopyGetters, Constructor, PartialEq, Eq)]
 #[getset(get_copy = "pub")]
 pub struct TableEntry {
     full_hash:    PositionHash,

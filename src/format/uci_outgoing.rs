@@ -6,17 +6,17 @@
 
 use std::fmt::{Display, Formatter, Result};
 use crate::scores::Score;
-use crate::search::{ApproxScore, PrincipalVariation, SearchResult};
+use crate::search::{ApproxScore, SearchResult};
 use crate::search::ApproxScore::{Exact, GreaterThan, LessThan};
 use crate::model::*;
 
 #[derive(Clone, Debug)]
-pub enum UciOutgoing<'a> {
+pub enum UciOutgoing {
     UciOk,
     ReadyOk,
     BestMove(MoveList<2>),
     Info(SearchResult),
-    Pv(&'a PrincipalVariation)
+    Pv(Vec<Move>)
 }
 
 impl Display for Score {
@@ -25,18 +25,6 @@ impl Display for Score {
             (Some(plies), _) => write!(formatter, "mate {}", (plies + 1).div_euclid(2)),
             (None, centipawns) => write!(formatter, "cp {}", centipawns.unwrap_or_default()),
         }
-    }
-}
-
-impl<const N: usize> Display for PrincipalVariation<N> {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> Result {
-        for (index, mov) in self.iter().enumerate() {
-            match index {
-                0 => write!(formatter, "{mov}")?,
-                _ => write!(formatter, " {mov}")?,
-            }
-        }
-        Ok(())
     }
 }
 
@@ -62,14 +50,17 @@ impl Display for SearchResult {
     }
 }
 
-impl Display for UciOutgoing<'_> {
+impl Display for UciOutgoing {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> Result {
-        let uciok = "id name Stockmeat\nid author fDero\nuciok";
+        let credentials = "id name Stockmeat\nid author fDero";
+        let hash_option = "option name Hash type spin default 64 min 1 max 65536";
+        let ponder_opt  = "option name Ponder type check default false";
         match self {
-            UciOutgoing::UciOk => write!(formatter, "{}", uciok),
+            UciOutgoing::UciOk => write!(formatter, "{credentials}\n{hash_option}\n{ponder_opt}\nuciok"),
             UciOutgoing::ReadyOk => write!(formatter, "readyok"),
             UciOutgoing::Info(result) => write!(formatter, "{result}"),
-            UciOutgoing::Pv(pv) => write!(formatter, "info pv {pv}"),
+            UciOutgoing::Pv(line) => write!(formatter, "info pv {}",
+                line.iter().map(Move::to_string).collect::<Vec<_>>().join(" ")),
             UciOutgoing::BestMove(list) => match list.len() {
                 0 => write!(formatter, "bestmove 0000"),
                 1 => write!(formatter, "bestmove {}", list[0]),
@@ -95,17 +86,15 @@ mod tests {
         SearchResult::new(Duration::from_millis(millis), Exact(score), 3, 7, 5000)
     }
 
-    fn variation(moves: &[Move]) -> Box<PrincipalVariation> {
-        let mut pv = Box::new(PrincipalVariation::new());
-        for (ply, &mov) in moves.iter().enumerate().rev() {
-            pv.update(ply, mov);
-        }
-        pv
+    #[test]
+    fn pv_lists_the_moves_in_order() {
+        let line = vec![Move::from_squares(E2, E4), Move::from_squares(E7, E5), Move::from_squares(G1, F3)];
+        assert_eq!(UciOutgoing::Pv(line).to_string(), "info pv e2e4 e7e5 g1f3");
     }
 
     #[test]
     fn handshake_messages() {
-        assert_eq!(UciOutgoing::UciOk.to_string(), "id name Stockmeat\nid author fDero\nuciok");
+        assert_eq!(UciOutgoing::UciOk.to_string(), "id name Stockmeat\nid author fDero\noption name Hash type spin default 64 min 1 max 65536\noption name Ponder type check default false\nuciok");
         assert_eq!(UciOutgoing::ReadyOk.to_string(), "readyok");
     }
 

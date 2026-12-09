@@ -36,8 +36,10 @@ impl<W: Write + Send + 'static> UciSession<W> {
             UciIncoming::Position(game) => self.halt().map(|_| self.game = game),
             UciIncoming::Go(settings)   => self.halt().and_then(|_| self.handle_search(settings)),
             UciIncoming::UciNewGame     => self.halt().map(|_| self.ttable.iter_mut().for_each(cleanup)),
+            UciIncoming::UciSetHash(tt) => self.halt().map(|_| self.ttable = Some(tt)),
             UciIncoming::PonderHit      => self.ponderhit(),
             UciIncoming::Stop           => self.halt(),
+            UciIncoming::Ignored        => Ok(()),
         }
     }
 
@@ -61,16 +63,17 @@ impl<W: Write + Send + 'static> UciSession<W> {
         let thread = thread::Builder::new().stack_size(SEARCH_STACK_SIZE).spawn(move || {
             let mut principal = PrincipalVariation::new();
             let (best, ttable) = settings.search(History::from(game), ttable, &mut principal);
-            let moves = principal.iter().take(2).collect();
+            let line = principal.principal().to_vec();
+            let moves = line.iter().copied().take(2).collect();
             while !settings.asap.is_raised() && (settings.infinite || settings.ponder.is_raised()) {
                 thread::park();
             }
             if let Some(best) = &best {
-                Self::reply(&output, UciOutgoing::Pv(&principal))?;
+                Self::reply(&output, UciOutgoing::Pv(line.clone()))?;
                 Self::reply(&output, UciOutgoing::Info(best.result))?;
             }
             Self::reply(&output, UciOutgoing::BestMove(moves))?;
-            Ok((best, ttable, principal.principal().to_vec()))
+            Ok((best, ttable, line))
         })?;
         self.thread = Some(thread);
         Ok(())
@@ -238,12 +241,19 @@ mod tests {
 
     #[test]
     fn handshake_identifies_the_engine() {
-        assert_eq!(session("uci\nisready\n"), ["id name Stockmeat", "id author fDero", "uciok", "readyok"]);
+        assert_eq!(session("uci\nisready\n"), ["id name Stockmeat", "id author fDero", "option name Hash type spin default 64 min 1 max 65536", "option name Ponder type check default false", "uciok", "readyok"]);
     }
 
     #[test]
     fn unknown_commands_are_ignored() {
-        assert_eq!(session("joho\nsetoption name Hash value 32\nisready\n"), ["readyok"]);
+        assert_eq!(session("joho\nsetoption name Style value Risky\nisready\n"), ["readyok"]);
+    }
+
+    #[test]
+    fn setoption_hash_resizes_the_table() {
+        let mut session = idle_session(Transcript::default());
+        run(&mut session, &["setoption name Hash value 2"]);
+        assert_eq!(session.ttable.as_ref().unwrap().len(), TranspositionTable::with_megabytes(2).len());
     }
 
     #[test]

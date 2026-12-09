@@ -4,7 +4,7 @@
 |               LICENSE: MIT (https://mit-license.org)                 |
 +---------------------------------------------------------------------*/
 
-use crate::search::SearchSettings;
+use crate::search::{SearchSettings, TranspositionTable};
 use anyhow::{Context, Result};
 use anyhow::{bail, ensure};
 use std::time::Duration;
@@ -17,6 +17,7 @@ use crate::model::*;
 pub enum UciIncoming {
     Uci, IsReady, UciNewGame, PonderHit, Stop,
     Position(Game), Go(SearchSettings), Quit,
+    UciSetHash(TranspositionTable), Ignored
 }
 
 pub trait UciDecode: Sized {
@@ -25,7 +26,7 @@ pub trait UciDecode: Sized {
 
 impl UciDecode for UciIncoming {
     fn uci_decode(input: &str) -> Result<UciIncoming> {
-        let error_msg = "Unrecognized/Unsupported UCI command";
+        let error_msg  = "Unrecognized/Unsupported UCI command";
         match input.split_whitespace().next() {
             Some("uci")        => Ok(UciIncoming::Uci),
             Some("isready")    => Ok(UciIncoming::IsReady),
@@ -35,8 +36,23 @@ impl UciDecode for UciIncoming {
             Some("ponderhit")  => Ok(UciIncoming::PonderHit),
             Some("stop")       => Ok(UciIncoming::Stop),
             Some("quit")       => Ok(UciIncoming::Quit),
+            Some("setoption")  => decode_setoption(input),
             _                  => bail!(error_msg),
         }
+    }
+}
+
+fn decode_setoption(input: &str) -> Result<UciIncoming> {
+    let error_msg = "Illformed UCI 'setoption' command";
+    let lowercase = input.to_ascii_lowercase();
+    let words: Vec<&str> = lowercase.split_whitespace().collect();
+    match words.as_slice() {
+        ["setoption", "name", "hash", "value", megabytes] => {
+            let megabytes: usize = megabytes.parse().context(error_msg)?;
+            ensure!(megabytes > 0, error_msg);
+            Ok(UciIncoming::UciSetHash(TranspositionTable::with_megabytes(megabytes)))
+        }
+        _ => Ok(UciIncoming::Ignored),
     }
 }
 
@@ -106,6 +122,33 @@ mod tests {
             UciIncoming::Go(settings) => settings,
             other => panic!("expected Go, got {:?}", other),
         }
+    }
+
+    fn hash(input: &str) -> TranspositionTable {
+        match UciIncoming::uci_decode(input).unwrap() {
+            UciIncoming::UciSetHash(ttable) => ttable,
+            other => panic!("expected UciSetHash, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn setoption_hash_builds_the_table() {
+        assert_eq!(hash("setoption name Hash value 2").len(), TranspositionTable::with_megabytes(2).len());
+        assert_eq!(hash("  setoption  NAME hash VALUE 1 ").len(), TranspositionTable::with_megabytes(1).len());
+    }
+
+    #[test]
+    fn setoption_hash_rejects_bad_sizes() {
+        assert!(UciIncoming::uci_decode("setoption name Hash value lots").is_err());
+        assert!(UciIncoming::uci_decode("setoption name Hash value -1").is_err());
+        assert!(UciIncoming::uci_decode("setoption name Hash value 0").is_err());
+        assert_eq!(UciIncoming::uci_decode("setoption name Hash").unwrap(), UciIncoming::Ignored);
+    }
+
+    #[test]
+    fn other_options_are_ignored() {
+        assert_eq!(UciIncoming::uci_decode("setoption name Ponder value true").unwrap(), UciIncoming::Ignored);
+        assert_eq!(UciIncoming::uci_decode("setoption name Clear Hash").unwrap(), UciIncoming::Ignored);
     }
 
     #[test]
